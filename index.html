@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#101114">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
-<meta name="description" content="Control de capitales, gastos y recuperaciones.">
+<meta name="description" content="Administra cada capital, agrega o retira dinero y consulta su historial.">
 <link rel="manifest" href="manifest.json">
 <title>CONTROL DE CAPITAL</title>
 <style>
@@ -22,7 +22,7 @@ h2{font-size:17px;margin:24px 0 12px}h3{font-size:15px;margin:0 0 10px}
 .big{font-size:30px;font-weight:850;letter-spacing:-.8px;margin:8px 0}.muted{color:var(--muted)}.small{font-size:12px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}
 .primary{background:var(--green);color:#07150f}.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}.danger{background:#482326;color:#ffb7ba}.warning{color:var(--yellow)}.positive{color:var(--green)}.negative{color:var(--red)}
-.capital{width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);color:var(--text);padding:16px;border-radius:16px;margin:7px 0}
+.capital{width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);color:var(--text);padding:16px;border-radius:16px;margin:7px 0}.capital .big{font-size:22px;margin:7px 0 0}.profile-balance{background:#102b25;border:1px solid #1b765b;border-radius:18px;padding:20px;margin:18px 0}.profile-balance .big{font-size:30px}.profile-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 24px}.profile-actions button{padding:15px}.add-btn{background:#173d30;color:#72e0ad}.remove-btn{background:#402326;color:#ff9a9e}.movement{padding:14px 0}
 .capital:active,button:active{opacity:.8}.pill{font-size:10px;border-radius:20px;padding:5px 8px;background:#26372f;color:#8be0b4}
 label{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
 input,select,textarea{width:100%;padding:13px;border-radius:11px;border:1px solid var(--line);background:#101216;color:var(--text);outline:none}
@@ -83,12 +83,7 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}.empty{text-align:cen
 </header>
 <main id="view"></main>
 </div>
-<nav class="nav" aria-label="Navegación principal">
- <button data-tab="home" class="active" onclick="go('home')"><span class="nav-icon">⌂</span><span>Inicio</span></button>
- <button data-tab="movements" onclick="go('movements')"><span class="nav-icon">⇅</span><span>Movimientos</span></button>
- <button data-tab="reports" onclick="go('reports')"><span class="nav-icon">▥</span><span>Reportes</span></button>
- <button data-tab="history" onclick="go('history')"><span class="nav-icon">◷</span><span>Historial</span></button>
-</nav>
+
 <div id="modal" class="modal hidden" onclick="if(event.target===this)closeModal()"><div class="sheet" id="sheet"></div></div>
 <script>
 const KEY='controlCapital_v1';
@@ -104,7 +99,7 @@ function eventsFor(cid){return db.events.filter(e=>e.capitalId===cid)}
 function validEvents(cid){return eventsFor(cid).filter(e=>!e.voided&&!e.deleted)}
 function totals(cid){
  let es=validEvents(cid), c=cap(cid), initial=Number(c.initial), additions=0,spent=0,receivable=0,recovered=0;
- es.forEach(e=>{let a=Number(e.amount)||0;if(e.type==='addition')additions+=a;if(e.type==='expense')spent+=a;if(e.type==='recoverable')receivable+=a;if(e.type==='recovery')recovered+=a});
+ es.forEach(e=>{let a=Number(e.amount)||0;if(e.type==='addition')additions+=a;if(e.type==='expense'||e.type==='withdrawal')spent+=a;if(e.type==='recoverable')receivable+=a;if(e.type==='recovery')recovered+=a});
  let pending= Math.max(0,receivable-recovered);
  return {initial,additions,base:initial+additions,spent,receivable,recovered,pending,balance:initial+additions-spent-receivable+recovered};
 }
@@ -113,28 +108,9 @@ function go(t){tab=t;document.querySelectorAll('.nav button').forEach(b=>b.class
 function render(){let v=document.getElementById('view');if(tab==='home')v.innerHTML=home();if(tab==='capitals')v.innerHTML=capitalsPage();if(tab==='movements')v.innerHTML=movementPage();if(tab==='reports')v.innerHTML=reportsPage();if(tab==='history')v.innerHTML=historyPage()}
 function home(){
  let active=db.capitals.filter(c=>c.active!==false);
- let nio=active.filter(c=>c.currency==='NIO').reduce((s,c)=>s+totals(c.id).balance,0);
- let usd=active.filter(c=>c.currency==='USD').reduce((s,c)=>s+totals(c.id).balance,0);
- let count=active.length;
- return `<div class="welcome">Bienvenido</div>
- <div class="muted">Gestiona, controla y haz crecer tu capital.</div>
- <div class="hero">
-   <div class="row"><div class="hero-label">CAPITAL DISPONIBLE</div><span class="tag">${count} ${count===1?'capital':'capitales'}</span></div>
-   <div class="hero-value">${money(nio,'NIO')}</div>
-   <div class="hero-sub">Córdobas</div>
-   <div class="hero-divider"></div>
-   <div class="hero-value hero-usd">${money(usd,'USD')}</div>
-   <div class="hero-sub">Dólares</div>
-   <div class="hero-note">Cada moneda se muestra por separado; no se convierten ni se mezclan.</div>
- </div>
- <div class="quickgrid">
-   <button class="quick" onclick="go('capitals')"><div class="qicon">◉</div><strong>Capitales</strong><small>Crea y administra</small></button>
-   <button class="quick" onclick="go('movements')"><div class="qicon">⇄</div><strong>Movimientos</strong><small>Registra ingresos y gastos</small></button>
-   <button class="quick" onclick="go('reports')"><div class="qicon">▥</div><strong>Reportes</strong><small>Analiza tus resultados</small></button>
-   <button class="quick" onclick="go('history')"><div class="qicon">◷</div><strong>Historial</strong><small>Consulta tu actividad</small></button>
- </div>
- <button class="home-create" onclick="newCapital()">＋ Crear nuevo capital</button>
- <div class="notice">Tus datos se guardan localmente en este dispositivo. Conserva copias de seguridad desde Configuración.</div>`;
+ return `<div class="row" style="margin:22px 0 14px"><h2 style="margin:0">Mis capitales</h2><span class="tag">${active.length} ${active.length===1?'capital':'capitales'}</span></div>
+ ${active.length?active.map(c=>{let t=totals(c.id);return `<button class="capital" onclick="openCapital('${c.id}')"><div class="row"><strong>${esc(c.name)}</strong><span class="pill">${c.currency==='USD'?'USD':'CÓRDOBAS'}</span></div><div class="big">${money(t.balance,c.currency)}</div><div class="small muted">Saldo actual <span style="float:right">›</span></div></button>`}).join(''):`<div class="card empty-state"><div class="empty-mark">＋</div><strong>Aún no tienes capitales</strong><p>Crea tu primer capital para comenzar.</p></div>`}
+ <button class="home-create" onclick="newCapital()">＋ Agregar capital</button>`;
 }
 function capitalsPage(){
  let active=db.capitals.filter(c=>c.active!==false);
@@ -146,18 +122,16 @@ function capitalsPage(){
  <div class="notice">Los capitales en córdobas y dólares se administran por separado.</div>`;
 }
 function openCapital(cid){selected=cid;tab='detail';renderDetail()}
-function renderDetail(){let c=cap(selected);if(!c){go('home');return}let t=totals(c.id),es=validEvents(c.id).sort((a,b)=>(b.date||'').localeCompare(a.date||''));document.getElementById('view').innerHTML=`
+function renderDetail(){let c=cap(selected);if(!c){go('home');return}let t=totals(c.id),es=validEvents(c.id).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||'').localeCompare(a.createdAt||''));document.getElementById('view').innerHTML=`
  <button class="secondary" onclick="go('home')">← Mis capitales</button>
- <div class="card" style="margin-top:12px"><div class="row"><strong>${esc(c.name)}</strong><span class="pill">${c.currency}</span></div><div class="big">${money(t.balance,c.currency)}</div><div class="muted small">Saldo disponible</div><div class="grid" style="margin-top:14px">
- <div class="stat"><small>Capital inicial</small><strong>${money(t.initial,c.currency)}</strong></div><div class="stat"><small>Aportes adicionales</small><strong>${money(t.additions,c.currency)}</strong></div>
- <div class="stat"><small>Gastos definitivos</small><strong class="negative">${money(t.spent,c.currency)}</strong></div><div class="stat"><small>Dinero por recuperar</small><strong>${money(t.pending,c.currency)}</strong></div>
- <div class="stat"><small>Total recuperado</small><strong class="positive">${money(t.recovered,c.currency)}</strong></div><div class="stat"><small>Salidas recuperables</small><strong>${money(t.receivable,c.currency)}</strong></div></div>
- <div class="actions"><button class="primary" onclick="newMovement('expense','${c.id}')">＋ Gasto</button><button class="secondary" onclick="newMovement('recoverable','${c.id}')">↗ Por recuperar</button><button class="secondary" onclick="newMovement('addition','${c.id}')">＋ Aporte</button></div></div>
- <div class="row"><h2>Movimientos recientes</h2><button class="secondary" onclick="go('history')">Ver historial</button></div>
- ${es.slice(0,8).map(e=>movementRow(e,c)).join('')||'<div class="empty">Todavía no hay movimientos.</div>'}`;
+ <div style="text-align:center;margin:18px 0 8px"><div class="muted small">${esc(c.name)}</div><span class="pill">${c.currency==='USD'?'DÓLARES':'CÓRDOBAS'}</span></div>
+ <div class="profile-balance"><div class="muted small">SALDO ACTUAL</div><div class="big">${money(t.balance,c.currency)}</div></div>
+ <div class="profile-actions"><button class="add-btn" onclick="newMovement('addition','${c.id}')">＋ Agregar</button><button class="remove-btn" onclick="newMovement('withdrawal','${c.id}')">− Quitar</button></div>
+ <div class="row"><h2 style="margin:8px 0">Historial</h2><span class="tag">${es.length} movimientos</span></div>
+ ${es.map(e=>movementRow(e,c)).join('')||'<div class="empty">Todavía no hay movimientos.</div>'}`;
 }
 function movementPage(){return `<h2>Registrar movimientos</h2>${db.capitals.length?db.capitals.map(c=>`<div class="card"><div class="row"><strong>${esc(c.name)}</strong><span class="pill">${c.currency}</span></div><div class="actions"><button class="primary" onclick="newMovement('expense','${c.id}')">Gasto definitivo</button><button class="secondary" onclick="newMovement('recoverable','${c.id}')">Dinero por recuperar</button><button class="secondary" onclick="newMovement('addition','${c.id}')">Aporte adicional</button><button class="secondary" onclick="recoveryPicker('${c.id}')">Registrar recuperación</button></div></div>`).join(''):'<div class="empty">Primero crea un capital.</div>'}`}
-function movementRow(e,c){let type=e.type==='expense'?'Gasto definitivo':e.type==='recoverable'?'Por recuperar':e.type==='recovery'?'Recuperación':'Aporte adicional';let sign=e.type==='recovery'||e.type==='addition'?'+':'−';let cls=sign==='+'?'positive':'negative';return `<div class="movement"><div class="row"><div><strong>${esc(e.description||type)}</strong><div class="small muted">${fmtDate(e.date)} · ${type}${e.category?' · '+esc(e.category):''}</div></div><strong class="${cls}">${sign} ${money(e.amount,c.currency)}</strong></div>${e.type==='recoverable'?`<div class="small muted">Recuperado: ${money(recoveredFor(e.id),c.currency)} · Pendiente: ${money(Math.max(0,e.amount-recoveredFor(e.id)),c.currency)}</div>`:''}<div class="actions"><button class="secondary" onclick="editEvent('${e.id}')">Editar</button><button class="secondary" onclick="voidEvent('${e.id}')">Anular</button><button class="danger" onclick="deleteEvent('${e.id}')">Eliminar</button></div></div>`}
+function movementRow(e,c){let incoming=e.type==='recovery'||e.type==='addition';let type=incoming?'Entrada':'Salida';let sign=incoming?'+':'−';let cls=incoming?'positive':'negative';let description=e.description||type;return `<div class="movement"><div class="row"><div style="min-width:0"><strong>${esc(description)}</strong><div class="small muted">${fmtDate(e.date)} · ${type}</div></div><strong class="${cls}" style="white-space:nowrap">${sign} ${money(e.amount,c.currency)}</strong></div></div>`}
 function recoveredFor(eid){return validEvents(capitalOfEvent(eid)).filter(e=>e.type==='recovery'&&e.parentId===eid).reduce((s,e)=>s+Number(e.amount),0)}
 function capitalOfEvent(eid){return db.events.find(e=>e.id===eid)?.capitalId}
 function historyPage(){let es=db.events.slice().sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''));return `<div class="row"><h2 style="margin-top:4px">Historial completo</h2><span class="tag">${es.length} registros</span></div>${es.map(e=>{let c=cap(e.capitalId);return `<div class="movement"><div class="row"><strong>${esc(e.description||e.type)}</strong><span class="tag">${e.voided?'ANULADO':e.deleted?'ELIMINADO':e.type.toUpperCase()}</span></div><div class="small muted">${c?esc(c.name):'Capital eliminado'} · ${e.date||''} · ${c?money(e.amount,c.currency):e.amount}</div>${e.voided?'<div class="small warning">Anulado; conservado en auditoría.</div>':''}${e.deleted?'<div class="small negative">Eliminado del cálculo; registro de auditoría.</div>':''}</div>`}).join('')||'<div class="empty">Sin registros.</div>'}`}
@@ -170,8 +144,8 @@ function renderReportData(){let sel=document.getElementById('repCap');if(!sel)re
  <div class="card"><h3>Balance actual</h3><div class="big">${money(t.balance,c.currency)}</div><div class="small muted">Inicial ${money(t.initial,c.currency)} + aportes ${money(t.additions,c.currency)} − gastos ${money(t.spent,c.currency)} − salidas recuperables ${money(t.receivable,c.currency)} + recuperaciones ${money(t.recovered,c.currency)}</div></div>`}
 function newCapital(){showModal(`<div class="sheethead"><h2>Crear nuevo capital</h2><button class="close" onclick="closeModal()">✕</button></div><form onsubmit="saveCapital(event)"><label>Nombre del capital</label><input name="name" required maxlength="60" placeholder="Ej. Capital comercial"><label>Moneda</label><select name="currency"><option value="NIO">Córdobas (C$)</option><option value="USD">Dólares (USD)</option></select><label>Capital inicial</label><input name="initial" type="number" min="0" step="0.01" required placeholder="0.00"><label>Fecha de inicio</label><input name="date" type="date" value="${dateNow()}" required><div class="actions"><button class="primary" type="submit">Guardar capital</button><button class="secondary" type="button" onclick="closeModal()">Cancelar</button></div></form>`)}
 function saveCapital(ev){ev.preventDefault();let f=new FormData(ev.target);let c={id:id(),name:f.get('name').trim(),currency:f.get('currency'),initial:Number(f.get('initial')),date:f.get('date'),active:true};db.capitals.push(c);save();closeModal();selected=c.id;render();openCapital(c.id)}
-function newMovement(type,cid){let c=cap(cid);if(!c)return;let title=type==='expense'?'Gasto definitivo':type==='recoverable'?'Dinero por recuperar':'Aporte adicional';showModal(`<div class="sheethead"><h2>${title}</h2><button class="close" onclick="closeModal()">✕</button></div><div class="notice">${esc(c.name)} · ${c.currency}. El movimiento se registrará únicamente en este capital.</div><form onsubmit="saveMovement(event,'${type}','${cid}')"><label>Descripción</label><input name="description" required maxlength="100" placeholder="¿En qué consiste?"><div class="formgrid"><div><label>Importe (${c.currency})</label><input name="amount" type="number" min="0.01" step="0.01" required></div><div><label>Fecha</label><input name="date" type="date" value="${dateNow()}" required></div></div>${type==='expense'?`<label>Categoría</label><select name="category">${db.categories.map(x=>`<option>${esc(x)}</option>`).join('')}</select>`:''}<label>Observaciones (opcional)</label><textarea name="notes" placeholder="Detalles adicionales"></textarea><div class="actions"><button class="primary" type="submit">Guardar movimiento</button><button class="secondary" type="button" onclick="closeModal()">Cancelar</button></div></form>`)}
-function saveMovement(ev,type,cid){ev.preventDefault();let f=new FormData(ev.target),amount=Number(f.get('amount'));if(!amount||amount<=0)return alert('Ingresa un importe válido.');db.events.push({id:id(),capitalId:cid,type,description:f.get('description').trim(),amount,date:f.get('date'),category:f.get('category')||'',notes:f.get('notes')||'',createdAt:new Date().toISOString()});save();closeModal();render();if(tab==='detail')renderDetail()}
+function newMovement(type,cid){let c=cap(cid);if(!c)return;let adding=type==='addition';let title=adding?'Agregar dinero':'Quitar dinero';showModal(`<div class="sheethead"><h2>${title}</h2><button class="close" onclick="closeModal()">✕</button></div><div class="notice">${esc(c.name)} · ${c.currency}</div><form onsubmit="saveMovement(event,'${type}','${cid}')"><label>Monto (${c.currency})</label><input name="amount" type="number" min="0.01" step="0.01" required placeholder="0.00"><label>¿Por qué ${adding?'agregas':'quitas'} el dinero?</label><textarea name="description" required maxlength="140" placeholder="Describe el motivo del movimiento"></textarea><label>Fecha</label><input name="date" type="date" value="${dateNow()}" required><div class="actions"><button class="primary" type="submit">Guardar</button><button class="secondary" type="button" onclick="closeModal()">Cancelar</button></div></form>`)}
+function saveMovement(ev,type,cid){ev.preventDefault();let f=new FormData(ev.target),amount=Number(f.get('amount')),description=String(f.get('description')||'').trim(),c=cap(cid);if(!amount||amount<=0)return alert('Ingresa un monto válido.');if(!description)return alert('La descripción es obligatoria.');if(type==='withdrawal'&&amount>totals(cid).balance+0.000001)return alert('El monto a quitar no puede superar el saldo disponible.');db.events.push({id:id(),capitalId:cid,type,description,amount,date:f.get('date'),createdAt:new Date().toISOString()});save();closeModal();renderDetail()}
 function recoveryPicker(cid){let c=cap(cid),items=validEvents(cid).filter(e=>e.type==='recoverable'&&e.amount-recoveredFor(e.id)>.000001);showModal(`<div class="sheethead"><h2>Seleccionar recuperación</h2><button class="close" onclick="closeModal()">✕</button></div>${items.length?items.map(e=>`<button class="capital" onclick="newRecovery('${e.id}')"><strong>${esc(e.description)}</strong><div class="small muted">${fmtDate(e.date)} · Pendiente: ${money(e.amount-recoveredFor(e.id),c.currency)}</div></button>`).join(''):'<div class="empty">No hay saldos pendientes de recuperar.</div>'}`)}
 function newRecovery(eid){let e=db.events.find(x=>x.id===eid),c=cap(e.capitalId),pending=e.amount-recoveredFor(eid);showModal(`<div class="sheethead"><h2>Registrar recuperación</h2><button class="close" onclick="closeModal()">✕</button></div><div class="notice">Movimiento original: ${esc(e.description)}<br>Pendiente: ${money(pending,c.currency)}</div><form onsubmit="saveRecovery(event,'${eid}')"><label>Importe recibido (${c.currency})</label><input name="amount" type="number" min="0.01" max="${pending.toFixed(2)}" step="0.01" required><label>Fecha de recepción</label><input name="date" type="date" value="${dateNow()}" required><label>Descripción / referencia</label><input name="description" maxlength="100" placeholder="Abono o devolución"><div class="actions"><button class="primary" type="submit">Guardar recuperación</button></div></form>`)}
 function saveRecovery(ev,eid){ev.preventDefault();let f=new FormData(ev.target),orig=db.events.find(e=>e.id===eid),amt=Number(f.get('amount')),pending=orig.amount-recoveredFor(eid);if(amt<=0||amt>pending+.000001)return alert('El importe supera el saldo pendiente.');db.events.push({id:id(),capitalId:orig.capitalId,type:'recovery',parentId:eid,description:f.get('description').trim()||'Recuperación de '+orig.description,amount:amt,date:f.get('date'),createdAt:new Date().toISOString()});save();closeModal();render();if(tab==='detail')renderDetail()}
